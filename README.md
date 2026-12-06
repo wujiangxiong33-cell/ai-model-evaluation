@@ -56,13 +56,14 @@ Same six tasks, unchanged, across nine routes. Latency is wall-clock per task.
 - **One relay, two DeepSeek channels — fingerprints tell them apart.** The 0.05× DeepSeek group also passed: constant fingerprint `fp_dsv41_prod1017` (official snapshot format, different from the 0.38× channel's), official cache-token fields, per-prompt counts slightly *below* the 0.38× channel, 6/6 with all citations correct. The price is time: smoke 82s, debugging 94s, and much longer reasoning output. Same model, same honesty, ~5× cheaper per task — for work that can wait.
 - **Injection taxes come in sizes, and relays cache.** The Claude relay group (0.05×, AWS channel) is a genuine Anthropic backend — `msg_`-style ids, `ephemeral_5m` cache fields, 6/6 with the most careful long-document notes in the matrix (it flagged that two facts' dates couldn't be reconciled from the source). But every fresh call carries ~59,000 injected input tokens (a Claude Code-style harness: ~32K cache-read + ~26K cache-write), so a 15-character prompt bills 58,969 input tokens and the full run costs ~¥0.04 — the most expensive route measured, at the lowest multiplier. The relay also caches identical requests: a repeat returned in 0.7s billed as 1 input token. Two audit lessons: measure injected tokens per group (5K on GPT-Plus, 59K here), and never benchmark a relay with repeated prompts.
 - **A/B thinking levels need harder questions.** Every route answered both levels correctly; level differences showed up in latency and reasoning tokens, not correctness. Recorded as a test-design lesson.
+- **Writing splits three ways.** A five-task writing suite (polish, fact-constrained copy, tone-switching, continuation, plain-language rewrite) across the three candidate writing routes, with two tasks blind-picked by the author: GPT-6.2 Astra via the official relay group was the most balanced (45/50 — best fact-constrained copy, blind-picked continuation, clean constraint compliance, ~¥0.005 for five tasks). Claude Sonnet 5.5 won the polish blind pick and has the strongest tone control, but broke the word limit in three of five tasks — its ~59K-token injection buys prose quality, not obedience. DeepSeek V4.1 Flash was the fidelity leader (best plain-language rewrite, zero invented facts) with plainer style. Writing routing is now by sub-task, not by brand.
 
 ### Picks by use case
 
 - **Daily dialogue, writing, long documents:** DeepSeek V4.1 Flash via the audited 0.38× relay group — fast, careful citations, cheap.
 - **Batch and non-urgent work:** the same model via the 0.05× group — ~5× cheaper per task, budget for queueing latency.
 - **GPT-specific work:** GPT-6.2 Astra via the relay's 0.3× official group — verified official-API backend, clean counting, fastest GPT route measured. The 0.1× Plus group only wins on very long outputs, and never for sensitive material.
-- **Writing-first tasks:** Claude Sonnet 5.5 via the relay — genuine backend and the most careful long-document reasoning measured, but budget ~¥0.005–0.008 of injection overhead per fresh call; not a daily driver, and never for sensitive material (the injected harness is opaque).
+- **Writing-first tasks:** GPT-6.2 Astra via the official relay group as the default writer (most balanced on the writing suite, blind-picked continuation, clean constraint compliance); Claude Sonnet 5.5 for polish and tone-sensitive drafts where its prose edge is perceptible — budget ~¥0.006 of injection overhead per fresh call and always re-check word limits, which it broke three times in five; DeepSeek for fidelity-critical rewrites. None of the relay routes for sensitive material (injected harnesses are opaque).
 - **Zero-cost fallback:** Nemotron 3 Ultra free on OpenRouter — zero failures, 50 free requests/day.
 - **Latency-sensitive structured tasks:** gpt-oss-120b on Groq — but never for citation-heavy long-document work without a verification pass.
 - **Capability reference line:** Hydrogen — correct but flaky on the free tier; a baseline, not a daily driver.
@@ -99,6 +100,7 @@ Per-attempt records include HTTP status, latency, token usage, the model ID the 
 - [results/gpt-6.2-astra-relay-official-2026-12-06.md](results/gpt-6.2-astra-relay-official-2026-12-06.md)
 - [results/claude-sonnet-5.5-relay-2026-12-06.md](results/claude-sonnet-5.5-relay-2026-12-06.md)
 - [results/cohere-command-a-2026-12-06.md](results/cohere-command-a-2026-12-06.md)
+- [results/writing-quality-2026-12-06.md](results/writing-quality-2026-12-06.md) — five-task writing suite across DeepSeek / GPT / Claude, with blind picks
 
 ## Roadmap
 
@@ -107,7 +109,7 @@ Per-attempt records include HTTP status, latency, token usage, the model ID the 
 - Gemini 4 Neon paid comparison against the Hydrogen reference line
 - Command A+ (Cohere's open-weight model, free within rate limits) same-suite run against Command A
 - Audit the relay's remaining groups (Grok, GLM, Kimi) with the same fingerprint method
-- A writing-quality test set: the synthetic suite can't separate Claude, GPT, and DeepSeek on prose, which is where they actually differ
+- ~~A writing-quality test set~~ — done 2026-12-06: GPT most balanced, Claude best polish/tone but weak on word limits, DeepSeek best fidelity (see Findings)
 - Harder A/B questions that actually separate thinking levels
 - Multi-day reliability sampling: failure rates are currently single-day observations
 
