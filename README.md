@@ -26,22 +26,22 @@ Six synthetic tasks (no private data, safe for free tiers that train on inputs):
 | 4 | Structured output | Emitting valid, parseable JSON with no prose around it |
 | 5–6 | A/B reasoning | Same logic problem at two thinking levels; checks answer correctness and whether higher effort actually helps |
 
-## Results: four-provider matrix (Dec 2026)
+## Results: five-provider matrix (Dec 2026)
 
-Same six tasks, unchanged, across four routes. Latency is wall-clock per task.
+Same six tasks, unchanged, across five routes. Latency is wall-clock per task.
 
-| Dimension | Gemini 4 Hydrogen (official, free tier) | Nemotron 3 Ultra 550B (OpenRouter, free) | gpt-oss-120b (Groq, free tier) | DeepSeek V4.1 Flash (relay) |
-|---|---|---|---|---|
-| Score | 6/6 | 6/6 | 5/6 | 6/6 |
-| Debugging | ✓ 13.8s | ✓ 28.4s | ✓ 13.6s | ✓ 16.7s |
-| Long-document QA | ✓ 23.0s | ✓ 17.2s | ✗ degenerated into repeated spaces; rerun fabricated a year and missed one fact | ✓ 15.1s, most careful "not mentioned" handling |
-| JSON output | ✓ 95.3s | ✓ 10.0s | ✓ 7.4s | ✓ 8.9s |
-| A/B reasoning | ✓ 63.7s / 42.3s | ✓ 19.8s / 37.5s | ✓ 8.1s / 10.7s | ✓ 5.6s / 3.9s |
-| Failures | 3× 503, 2× timeout | none | 1× generation degeneration | 1× dropped connection (retry OK) |
-| Tokens (in/out) | 4,210 / 5,984 | 6,303 / 4,046 | 4,902 / 8,355 | 4,099 / 5,581 |
-| Long-doc prompt fingerprint | 3,504 tok | 5,623 tok | 4,011 tok | 3,435 tok |
-| Cost of run | $0 (free tier; ~$0.05 paid-equivalent) | $0 | $0 (~$0.006 at list) | ¥0.0108 — 0.38× the official off-peak price |
-| Verifiability | Official direct | Router, but public pricing + per-call usage | Official hosting of an open model | Relay, verified (see below) |
+| Dimension | Gemini 4 Hydrogen (official, free tier) | Nemotron 3 Ultra 550B (OpenRouter, free) | gpt-oss-120b (Groq, free tier) | DeepSeek V4.1 Flash (relay) | GPT-6.2 Astra (relay, "Plus" group) |
+|---|---|---|---|---|---|
+| Score | 6/6 | 6/6 | 5/6 | 6/6 | 6/6 |
+| Debugging | ✓ 13.8s | ✓ 28.4s | ✓ 13.6s | ✓ 16.7s | ✓ 21.0s |
+| Long-document QA | ✓ 23.0s | ✓ 17.2s | ✗ degenerated into repeated spaces; rerun fabricated a year and missed one fact | ✓ 15.1s, most careful "not mentioned" handling | ✓ 48.0s, all citations correct |
+| JSON output | ✓ 95.3s | ✓ 10.0s | ✓ 7.4s | ✓ 8.9s | ✓ 4.7s |
+| A/B reasoning | ✓ 63.7s / 42.3s | ✓ 19.8s / 37.5s | ✓ 8.1s / 10.7s | ✓ 5.6s / 3.9s | ✓ 17.2s / 13.5s |
+| Failures | 3× 503, 2× timeout | none | 1× generation degeneration | 1× dropped connection (retry OK) | 502s on sibling models; smoke took 90.2s |
+| Tokens (in/out) | 4,210 / 5,984 | 6,303 / 4,046 | 4,902 / 8,355 | 4,099 / 5,581 | 30,127 / 3,008 (incl. ~5,069 injected prompt tokens on 5 of 6 calls) |
+| Long-doc prompt fingerprint | 3,504 tok | 5,623 tok | 4,011 tok | 3,435 tok | 9,009 tok = 3,940 content + 5,069 injected |
+| Cost of run | $0 (free tier; ~$0.05 paid-equivalent) | $0 | $0 (~$0.006 at list) | ¥0.0108 — 0.38× the official off-peak price | ~¥0.04 at 0.1× list (failures billed too) |
+| Verifiability | Official direct | Router, but public pricing + per-call usage | Official hosting of an open model | Relay, verified (see below) | Relay, partially verified: real GPT tokenizer, web-reverse backend (see below) |
 
 ### Findings
 
@@ -49,6 +49,7 @@ Same six tasks, unchanged, across four routes. Latency is wall-clock per task.
 - **Free tiers differ wildly in practice.** Hydrogen's free tier returned three 503s and two timeouts in one run (13–95s per task); OpenRouter's free Nemotron route ran 6/6 with zero failures at 7–38s. "Free" is not one product.
 - **The open-model speed king has a reliability hole.** gpt-oss-120b on Groq was fastest on structured output and A/B reasoning, but its long-document answer degenerated into repeated whitespace until the token cap; a rerun mostly worked but invented a year ("2023") and dropped a compliance fact. Fast is not the same as trustworthy for citation work.
 - **A relay can be audited.** The DeepSeek relay reported `deepseek-flash` (the official API name for V4.1 Flash) with a constant system fingerprint across all calls, DeepSeek-style cache-token usage fields, and a long-document token fingerprint (3,435) in the DeepSeek tokenizer's range. Its billing log reconciled token-for-token with API-reported usage (the only delta was the one dropped request, billed for its partial generation). Effective price: 0.38× official off-peak. Verdict: genuine backend, honest counting, cheaper than direct — with the standing caveat that relay traffic is visible to the relay.
+- **Tokenizer match ≠ official API.** The GPT relay's debugging prompt counted 260 input tokens — exactly the o200k content count (254) plus 6 tokens of chat overhead, strong evidence of a genuine GPT backend. But five of six calls carried ~5,069 extra input tokens (an injected system prompt), responses carried no system fingerprint, the model field echoed the alias instead of a dated snapshot, and sibling models returned 502s. Verdict: a real GPT-6.2 served through a ChatGPT Plus web-reverse backend, not the OpenAI API. Capability tied for first (6/6); latency spread (4.7–90.2s) and short-request cost (a 15-character prompt billed 5,081 input tokens) make it an occasional-use route, not a daily driver. Billing ratio checked out at exactly the advertised 0.1× of list.
 - **A/B thinking levels need harder questions.** All four routes answered both levels correctly; level differences showed up in latency and reasoning tokens, not correctness. Recorded as a test-design lesson.
 
 ### Picks by use case
@@ -57,6 +58,7 @@ Same six tasks, unchanged, across four routes. Latency is wall-clock per task.
 - **Zero-cost fallback:** Nemotron 3 Ultra free on OpenRouter — zero failures, 50 free requests/day.
 - **Latency-sensitive structured tasks:** gpt-oss-120b on Groq — but never for citation-heavy long-document work without a verification pass.
 - **Capability reference line:** Hydrogen — correct but flaky on the free tier; a baseline, not a daily driver.
+- **Occasional GPT-specific work:** GPT-6.2 Astra via the relay — 6/6 capability at 0.1× list price, but budget for injected-prompt overhead and 502 retries; never for sensitive material.
 
 ## What I'm building
 
